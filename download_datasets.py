@@ -1,8 +1,8 @@
 URLS = {
-    "tokyo_xs": "https://drive.google.com/file/d/15QB3VNKj93027UAQWv7pzFQO1JDCdZj2/view?usp=share_link",
-    "sf_xs": "https://drive.google.com/file/d/1tQqEyt3go3vMh4fj_LZrRcahoTbzzH-y/view?usp=share_link",
-    "gsv_xs": "https://drive.google.com/file/d/1q7usSe9_5xV5zTfN-1In4DlmF5ReyU_A/view?usp=share_link",
-    "svox": "https://drive.google.com/file/d/16iuk8voW65GaywNUQlWAbDt6HZzAJ_t9/view?usp=drive_link"
+    "tokyo_xs": "https://drive.google.com/file/d/1wnpSUrrsQMK8kcoPwIKoS7N8keFakpRv/view?usp=drive_link",
+    "sf_xs": "https://drive.google.com/file/d/1_5IdCqejfXozIiyLk-nOvF7boqGysylG/view?usp=drive_link",
+    "gsv_xs": "https://drive.google.com/file/d/1dYvpHYgrCnl-spS3ku_RgAUy6P3jZPcv/view?usp=drive_link",
+    "svox": "https://drive.google.com/file/d/1aM_UiLedElNkF_qoVfvpgy-iOD4tYV6n/view?usp=drive_link"
 }
 
 import os

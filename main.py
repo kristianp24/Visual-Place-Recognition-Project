@@ -70,14 +70,14 @@ def main(argv=None):
         if "backbone_training" not in checkpoint or "model_state_dict" not in checkpoint:
             raise ValueError("The checkpoint is missing model or backbone metadata.")
         tuned = ResNetDescriptor(
-            "gem",
+            "avg",
             backbone_training=checkpoint["backbone_training"],
             backbone_name=backbone_name,
         ).to(device)
         tuned.load_state_dict(checkpoint["model_state_dict"])
         models_to_evaluate.append(
             (
-                f"GSV-XS {backbone_name} + GeM "
+                f"GSV-XS {backbone_name} + avg pooling "
                 f"({checkpoint['backbone_training']} backbone)",
                 tuned,
             )

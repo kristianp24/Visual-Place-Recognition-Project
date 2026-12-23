@@ -44,9 +44,16 @@ class ResNetDescriptor(torch.nn.Module):
 
     def extract_features(self, images):
         """Return the required spatial feature map from the ResNet backbone."""
-        raise NotImplementedError(
-            "Implement the required ResNet truncation and return its feature map."
-        )
+        x = self.backbone.conv1(images)
+        x = self.backbone.bn1(x)
+        x = self.backbone.relu(x)
+        x = self.backbone.maxpool(x)
+
+        x = self.backbone.layer1(x)
+        x = self.backbone.layer2(x)
+        x = self.backbone.layer3(x)
+        return x
+        
 
     def pool_features(self, features):
         """Aggregate a spatial feature map into one vector per image."""

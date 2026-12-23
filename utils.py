@@ -22,9 +22,23 @@ def seed_everything(seed):
 
 def contrastive_loss(descriptors, labels, margin=0.5):
     """TODO: implement the project's contrastive objective and return a scalar loss."""
-    raise NotImplementedError(
-        "Students should implement the contrastive loss using descriptors, labels, and margin."
-    )
+    descriptors = descriptors.float()
+
+    #Computin coisine similiarity
+    S = descriptors @ descriptors.T
+
+    # mask for keeping only distinct pairs
+    mask = ~torch.eye(len(labels), dtype = torch.bool, device = labels.device)
+
+    # matrix for putting 1 if i and j have same label, 0 otherwise
+    I = (labels[:, None] == labels[None, :]).float()
+
+    S = S[mask]
+    I = I[mask]
+
+    loss = (1.0 - I) * torch.relu(S - margin) - I * S
+
+    return loss.mean()
 
 
 def save_checkpoint(path, model, optimizer, scaler, epoch, best_recall, args):

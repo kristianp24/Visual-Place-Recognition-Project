@@ -92,7 +92,7 @@ def train(args, device):
     )
 
     model = ResNetDescriptor(
-        "gem",
+        "avg",
         pretrained=args.resume is None,
         backbone_training=args.backbone_training,
         backbone_name=args.backbone,
