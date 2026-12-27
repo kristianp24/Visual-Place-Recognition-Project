@@ -92,10 +92,11 @@ def train(args, device):
     )
 
     model = ResNetDescriptor(
-        "avg",
+        args.aggregation,
         pretrained=args.resume is None,
         backbone_training=args.backbone_training,
         backbone_name=args.backbone,
+        num_clusters=args.num_clusters,
     ).to(device)
     optimizer = torch.optim.SGD(
         (parameter for parameter in model.parameters() if parameter.requires_grad),
@@ -112,6 +113,13 @@ def train(args, device):
             raise ValueError("Resume checkpoint backbone mode does not match --backbone-training.")
         if checkpoint.get("backbone", "resnet50") != args.backbone:
             raise ValueError("Resume checkpoint architecture does not match --backbone.")
+        if checkpoint.get("aggregation", "avg") != args.aggregation:
+            raise ValueError("Resume checkpoint aggregation does not match --aggregation.")
+        if (
+            args.aggregation == "netvlad"
+            and checkpoint.get("num_clusters", 64) != args.num_clusters
+        ):
+            raise ValueError("Resume checkpoint cluster count does not match --num-clusters.")
         if checkpoint.get("similarity_margin") != args.similarity_margin:
             raise ValueError("Resume checkpoint similarity margin does not match --similarity-margin.")
         saved_config = checkpoint.get("training_config")
@@ -233,6 +241,8 @@ def train(args, device):
             {
                 "backbone_training": args.backbone_training,
                 "backbone": args.backbone,
+                "aggregation": args.aggregation,
+                "num_clusters": args.num_clusters,
                 "similarity_margin": args.similarity_margin,
                 "training_args": {
                     "epochs": args.epochs,

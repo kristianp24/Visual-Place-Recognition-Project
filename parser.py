@@ -11,6 +11,18 @@ def parse_args(argv=None):
     )
     parser.add_argument("--mode", choices=("evaluate", "train"), required=True)
     parser.add_argument("--backbone", choices=("resnet18", "resnet50"), default="resnet50")
+    parser.add_argument(
+        "--aggregation",
+        choices=("avg", "gem", "netvlad"),
+        default="avg",
+        help="feature aggregation layer",
+    )
+    parser.add_argument(
+        "--num-clusters",
+        type=int,
+        default=64,
+        help="number of NetVLAD clusters",
+    )
     parser.add_argument("--data-root", type=Path, default=Path("data"))
     parser.add_argument("--train-dir", type=Path, default=Path("data/gsv_xs/train"))
     parser.add_argument("--checkpoint", type=Path, help="trained checkpoint to evaluate")

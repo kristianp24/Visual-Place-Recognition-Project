@@ -14,6 +14,8 @@ from utils import seed_everything
 def _validate_args(args):
     if args.num_workers < 0 or args.eval_batch_size < 1:
         raise ValueError("Worker count must be non-negative and evaluation batch size positive.")
+    if args.num_clusters < 1:
+        raise ValueError("--num-clusters must be positive.")
     if args.epochs < 1 or args.steps_per_epoch < 1 or args.batch_size < 1:
         raise ValueError("Epochs, steps per epoch, and batch size must be positive.")
     if args.images_per_place < 2 or args.min_images_per_place < 1:
@@ -69,15 +71,18 @@ def main(argv=None):
     if checkpoint is not None:
         if "backbone_training" not in checkpoint or "model_state_dict" not in checkpoint:
             raise ValueError("The checkpoint is missing model or backbone metadata.")
+        tuned_aggregation = checkpoint.get("aggregation", args.aggregation)
+        tuned_clusters = checkpoint.get("num_clusters", args.num_clusters)
         tuned = ResNetDescriptor(
-            "avg",
+            tuned_aggregation,
             backbone_training=checkpoint["backbone_training"],
             backbone_name=backbone_name,
+            num_clusters=tuned_clusters,
         ).to(device)
         tuned.load_state_dict(checkpoint["model_state_dict"])
         models_to_evaluate.append(
             (
-                f"GSV-XS {backbone_name} + avg pooling "
+                f"GSV-XS {backbone_name} + {tuned_aggregation} "
                 f"({checkpoint['backbone_training']} backbone)",
                 tuned,
             )
