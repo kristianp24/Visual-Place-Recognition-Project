@@ -28,18 +28,18 @@ def contrastive_loss(descriptors, labels, margin=0.5):
     S = descriptors @ descriptors.T
 
     # mask for keeping only distinct pairs
-    mask = ~torch.eye(len(labels), dtype = torch.bool, device = labels.device)
+    distinct_mask = ~torch.eye(len(labels), dtype=torch.bool, device=labels.device)
+    same_label = labels[:, None] == labels[None, :]
 
-    # matrix for putting 1 if i and j have same label, 0 otherwise
-    I = (labels[:, None] == labels[None, :]).float()
+    S = S[distinct_mask]
+    pos_mask = same_label[distinct_mask]
+    neg_mask = ~pos_mask
 
-    S = S[mask]
-    I = I[mask]
+    # Average positive and negative pairs separately so negatives (97.6%) don't drown out positives (2.4%)
+    pos_loss = (1.0 - S[pos_mask]).mean() if pos_mask.any() else S.new_tensor(0.0)
+    neg_loss = torch.relu(S[neg_mask] - margin).mean() if neg_mask.any() else S.new_tensor(0.0)
 
-    loss = (1.0 - I) * torch.relu(S - margin) - I * S
-
-    return loss.mean()
-
+    return pos_loss + neg_loss
 
 def save_checkpoint(path, model, optimizer, scaler, epoch, best_recall, args):
     path.parent.mkdir(parents=True, exist_ok=True)
