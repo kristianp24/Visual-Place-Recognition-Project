@@ -75,7 +75,8 @@ class ResNetDescriptor(torch.nn.Module):
 
     def train(self, mode=True):
         super().train(mode)
-        for module in self.modules():
-            if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
-                module.eval()
+        if self.backbone_training == "frozen":
+            for module in self.modules():
+                if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
+                    module.eval()
         return self

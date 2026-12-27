@@ -161,9 +161,9 @@ def train(args, device):
     best_epoch = previous_history.get("best_epoch", start_epoch - 1)
     for epoch in range(start_epoch, args.epochs + 1):
         model.train()
-        for module in model.modules():
-            if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
-                module.eval()
+        # for module in model.modules():
+        #     if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
+        #         module.eval()
         loss_total, steps = 0.0, 0
         for images, labels in training_loader:
             images = images.flatten(0, 1).to(device, non_blocking=True)
@@ -207,6 +207,8 @@ def train(args, device):
             f"Epoch {epoch}/{args.epochs}: loss={mean_loss:.4f}, "
             f"validation R@1/R@5/R@10/R@20={val_recalls}"
         )
+        print("  last batch:", contrastive_loss.last)
+
         save_checkpoint(
             args.output_dir / "last.pt",
             model,

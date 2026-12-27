@@ -35,9 +35,10 @@ def contrastive_loss(descriptors, labels, margin=0.5):
     pos_mask = same_label[distinct_mask]
     neg_mask = ~pos_mask
 
-    # Average positive and negative pairs separately so negatives (97.6%) don't drown out positives (2.4%)
+    # Average positive and negative pairs separately, bcs there are more negatives
     pos_loss = (1.0 - S[pos_mask]).mean() if pos_mask.any() else S.new_tensor(0.0)
     neg_loss = torch.relu(S[neg_mask] - margin).mean() if neg_mask.any() else S.new_tensor(0.0)
+    #contrastive_loss.last = f"pos={pos_loss.item():.4f}, neg={neg_loss.item():.4f}, S_pos={S[pos_mask].mean().item():.4f}, S_neg={S[neg_mask].mean().item():.4f}"
 
     return pos_loss + neg_loss
 
