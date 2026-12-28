@@ -92,4 +92,9 @@ class ResNetDescriptor(torch.nn.Module):
             for module in self.modules():
                 if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
                     module.eval()
+        elif self.backbone_training == "layer3":
+            for block in (self.backbone.bn1, self.backbone.layer1, self.backbone.layer2):
+                for module in block.modules():
+                    if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
+                        module.eval()            
         return self
