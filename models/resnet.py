@@ -3,6 +3,8 @@
 import torch
 import torch.nn.functional as F
 from torchvision import models
+
+from models.gem import GeM
 from models.netvlad import NetVLAD
 
 
@@ -32,6 +34,8 @@ class ResNetDescriptor(torch.nn.Module):
             if aggregation == "netvlad":
                 self.netvlad = NetVLAD(num_clusters=num_clusters, dim=self.output_dim)
                 self.output_dim = num_clusters * self.output_dim
+            if aggregation == "gem":
+                self.gem = GeM()
 
         else:
             raise ValueError(f"Unsupported backbone: {backbone_name}")
@@ -75,11 +79,12 @@ class ResNetDescriptor(torch.nn.Module):
             return F.adaptive_avg_pool2d(features, 1)
         elif self.aggregation == "netvlad":
             return self.netvlad(features)
-        return self.gem_pool(features)
+        elif self.aggregation == "gem":
+            return self.gem_pool(features)
+        raise ValueError(f"Unsupported aggregation: {self.aggregation}")
 
     def gem_pool(self, features):
-        """TODO: implement GeM pooling and return shape [batch, channels, 1, 1]."""
-        raise NotImplementedError("Students should implement GeM pooling.")
+        return self.gem(features)
 
     def train(self, mode=True):
         super().train(mode)
