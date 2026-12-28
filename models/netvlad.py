@@ -33,27 +33,27 @@ class NetVLAD(nn.Module):
                 -self.alpha * self.centroids.norm(dim=1).pow(2)
             )
 
-        def forward(self, x: torch.Tensor) -> torch.Tensor:
-            B, D, H, W = x.shape
-            if D != self.dim:
-                raise ValueError(f"Expected {self.dim} channels, got {D}.")
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        B, D, H, W = x.shape
+        if D != self.dim:
+            raise ValueError(f"Expected {self.dim} channels, got {D}.")
 
-            if self.normalize_input:
-                x = F.normalize(x, p=2, dim=1)  # (B, D, H, W)
+        if self.normalize_input:
+            x = F.normalize(x, p=2, dim=1)  # (B, D, H, W)
 
-            soft_assign = self.conv(x)  # (B, K, H, W)
-            soft_assign = soft_assign.view(B, self.num_clusters, -1)  # (B, K, N), N = H*W
-            soft_assign = F.softmax(soft_assign, dim=1)  # (B, K, N)
+        soft_assign = self.conv(x)  # (B, K, H, W)
+        soft_assign = soft_assign.view(B, self.num_clusters, -1)  # (B, K, N), N = H*W
+        soft_assign = F.softmax(soft_assign, dim=1)  # (B, K, N)
 
             
-            x_flatten = x.view(B, D, -1)  # (B, D, N)
-            sum_weighted_x = torch.bmm(soft_assign, x_flatten.transpose(1, 2))  # (B, K, D)
-            sum_weights = soft_assign.sum(dim=-1, keepdim=True)  # (B, K, 1)
-            vlad = sum_weighted_x - sum_weights * self.centroids.unsqueeze(0)  # (B, K, D)
+        x_flatten = x.view(B, D, -1)  # (B, D, N)
+        sum_weighted_x = torch.bmm(soft_assign, x_flatten.transpose(1, 2))  # (B, K, D)
+        sum_weights = soft_assign.sum(dim=-1, keepdim=True)  # (B, K, 1)
+        vlad = sum_weighted_x - sum_weights * self.centroids.unsqueeze(0)  # (B, K, D)
 
-            vlad = F.normalize(vlad, p=2, dim=2)  # (B, K, D)
-            vlad = vlad.view(B, -1)  # (B, K * D)
-            vlad = F.normalize(vlad, p=2, dim=1)  # (B, K * D)
-            return vlad
+        vlad = F.normalize(vlad, p=2, dim=2)  # (B, K, D)
+        vlad = vlad.view(B, -1)  # (B, K * D)
+        vlad = F.normalize(vlad, p=2, dim=1)  # (B, K * D)
+        return vlad
 
 
