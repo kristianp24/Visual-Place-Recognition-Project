@@ -215,7 +215,7 @@ def train(args, device):
             f"Epoch {epoch}/{args.epochs}: loss={mean_loss:.4f}, "
             f"validation R@1/R@5/R@10/R@20={val_recalls}"
         )
-        print("  last batch:", contrastive_loss.last)
+        #print("  last batch:", contrastive_loss.last)
 
         save_checkpoint(
             args.output_dir / "last.pt",
