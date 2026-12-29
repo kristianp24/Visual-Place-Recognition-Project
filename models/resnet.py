@@ -16,21 +16,24 @@ class ResNetDescriptor(torch.nn.Module):
         backbone_training="full",
         backbone_name="resnet50",
         num_clusters=64,
+        crop_layer="layer3",
     ):
         super().__init__()
         if backbone_training not in {"frozen", "full", "layer3"}:
             raise ValueError(f"Unsupported backbone training mode: {backbone_training}")
         if aggregation not in {"gem", "avg","netvlad"}:
             raise ValueError(f"Unsupported aggregation: {aggregation}")
+        if crop_layer not in {"layer3", "layer4"}:
+            raise ValueError(f"Unsupported crop layer: {crop_layer}")
 
         if backbone_name == "resnet50":
             weights = models.ResNet50_Weights.IMAGENET1K_V2 if pretrained else None
             resnet = models.resnet50(weights=weights)
-            self.output_dim = 1024
+            self.output_dim = 2048 if crop_layer == "layer4" else 1024
         elif backbone_name == "resnet18":
             weights = models.ResNet18_Weights.DEFAULT if pretrained else None
             resnet = models.resnet18(weights=weights)
-            self.output_dim = 256
+            self.output_dim = 512 if crop_layer == "layer4" else 256
             if aggregation == "netvlad":
                 self.netvlad = NetVLAD(num_clusters=num_clusters, dim=self.output_dim)
                 self.output_dim = num_clusters * self.output_dim
@@ -42,6 +45,7 @@ class ResNetDescriptor(torch.nn.Module):
 
         self.backbone_training = backbone_training
         self.backbone_name = backbone_name
+        self.crop_layer = crop_layer
         self.backbone = resnet
         self.aggregation = aggregation
        
@@ -70,6 +74,8 @@ class ResNetDescriptor(torch.nn.Module):
         x = self.backbone.layer1(x)
         x = self.backbone.layer2(x)
         x = self.backbone.layer3(x)
+        if self.crop_layer == "layer4":
+            x = self.backbone.layer4(x)
         return x
         
 

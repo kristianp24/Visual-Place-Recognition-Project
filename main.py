@@ -65,6 +65,7 @@ def main(argv=None):
                 pretrained=True,
                 backbone_training="frozen",
                 backbone_name=backbone_name,
+                crop_layer="layer4",
             ).to(device),
         )
     ]
