@@ -100,7 +100,7 @@ def train(args, device):
     ).to(device)
     optimizer = torch.optim.SGD(
         (parameter for parameter in model.parameters() if parameter.requires_grad),
-        lr=args.learning_rate,
+        lr=args.learning_rate or 1e-4,
         momentum=0.9,
         weight_decay=args.weight_decay,
     )
@@ -137,7 +137,7 @@ def train(args, device):
             mismatched = [
                 key
                 for key, value in saved_config.items()
-                if current_config.get(key) != value
+                if key != "learning_rate" and current_config.get(key) != value
             ]
             if mismatched:
                 raise ValueError(
@@ -156,6 +156,12 @@ def train(args, device):
         start_epoch = checkpoint["epoch"] + 1
         best_recall = checkpoint["best_validation_recall_at_1"]
         _restore_rng_state(checkpoint)
+        if args.learning_rate is not None:
+            # prioritize the args specified lr over the checkpoint
+            for group in optimizer.param_groups:
+                group["lr"] = args.learning_rate
+        args.learning_rate = optimizer.param_groups[0]["lr"]
+        print(f"Learning rate: {args.learning_rate}")
         print(f"Resuming at epoch {start_epoch} from {args.resume}")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -204,6 +210,7 @@ def train(args, device):
         history.append(
             {
                 "epoch": epoch,
+                "learning_rate": optimizer.param_groups[0]["lr"],
                 "mean_train_loss": mean_loss,
                 "validation_R@1": val_recalls[0],
                 "validation_R@5": val_recalls[1],
@@ -249,7 +256,6 @@ def train(args, device):
                     "steps_per_epoch": args.steps_per_epoch,
                     "batch_size_places": args.batch_size,
                     "images_per_place": args.images_per_place,
-                    "learning_rate": args.learning_rate,
                     "weight_decay": args.weight_decay,
                     "seed": args.seed,
                 },

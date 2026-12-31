@@ -24,7 +24,9 @@ def _validate_args(args):
         raise ValueError("--similarity-margin must be between -1 and 1.")
     if args.positive_dist_threshold < 0:
         raise ValueError("--positive-dist-threshold must be non-negative.")
-    if args.learning_rate <= 0 or args.weight_decay < 0:
+    if args.learning_rate is None and args.resume is None:
+        args.learning_rate = 1e-4 # if not resuming training, default to 1e-4
+    if (args.learning_rate is not None and args.learning_rate <= 0) or args.weight_decay < 0:
         raise ValueError("Learning rate must be positive and weight decay non-negative.")
     if args.mode == "train" and not 0 < args.val_fraction < 1:
         raise ValueError("--val-fraction must be between zero and one.")
