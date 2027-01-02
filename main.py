@@ -14,24 +14,42 @@ from utils import seed_everything
 def _validate_args(args):
     if args.num_workers < 0 or args.eval_batch_size < 1:
         raise ValueError("Worker count must be non-negative and evaluation batch size positive.")
+
     if args.num_clusters < 1:
         raise ValueError("--num-clusters must be positive.")
+
+    if args.aggregation == "salad":
+        if args.cluster_dim < 1 or args.token_dim < 1:
+            raise ValueError("SALAD feature dimensions must be positive.")
+        if not 0 <= args.salad_dropout < 1:
+            raise ValueError("--salad-dropout must be between 0 and 1.")
+        if args.backbone != "resnet18":
+            raise ValueError("SALAD currently requires the ResNet18 backbone.")
+
     if args.epochs < 1 or args.steps_per_epoch < 1 or args.batch_size < 1:
         raise ValueError("Epochs, steps per epoch, and batch size must be positive.")
+
     if args.images_per_place < 2 or args.min_images_per_place < 1:
         raise ValueError("--images-per-place must be at least two and minimum images positive.")
+
     if not -1.0 <= args.similarity_margin <= 1.0:
         raise ValueError("--similarity-margin must be between -1 and 1.")
+
     if args.positive_dist_threshold < 0:
         raise ValueError("--positive-dist-threshold must be non-negative.")
+
     if args.learning_rate is None and args.resume is None:
-        args.learning_rate = 1e-4 # if not resuming training, default to 1e-4
+        args.learning_rate = 1e-4
+
     if (args.learning_rate is not None and args.learning_rate <= 0) or args.weight_decay < 0:
         raise ValueError("Learning rate must be positive and weight decay non-negative.")
+
     if args.mode == "train" and not 0 < args.val_fraction < 1:
         raise ValueError("--val-fraction must be between zero and one.")
+
     if args.mode == "train" and args.checkpoint is not None:
         raise ValueError("--checkpoint is for evaluation; use --resume when training.")
+
     if args.mode == "evaluate" and args.resume is not None:
         raise ValueError("--resume is only valid with --mode train.")
 
@@ -46,6 +64,7 @@ def main(argv=None):
     args = parse_args(argv)
     _validate_args(args)
     seed_everything(args.seed)
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}; input resolution: 224x224")
 
@@ -58,7 +77,9 @@ def main(argv=None):
         if args.checkpoint
         else None
     )
+
     backbone_name = checkpoint.get("backbone", args.backbone) if checkpoint else args.backbone
+
     models_to_evaluate = [
         (
             f"ImageNet {backbone_name} + GAP",
@@ -71,18 +92,26 @@ def main(argv=None):
             ).to(device),
         )
     ]
+
     if checkpoint is not None:
         if "backbone_training" not in checkpoint or "model_state_dict" not in checkpoint:
             raise ValueError("The checkpoint is missing model or backbone metadata.")
+
         tuned_aggregation = checkpoint.get("aggregation", args.aggregation)
         tuned_clusters = checkpoint.get("num_clusters", args.num_clusters)
+
         tuned = ResNetDescriptor(
             tuned_aggregation,
             backbone_training=checkpoint["backbone_training"],
             backbone_name=backbone_name,
             num_clusters=tuned_clusters,
+            cluster_dim=checkpoint.get("cluster_dim", args.cluster_dim),
+            token_dim=checkpoint.get("token_dim", args.token_dim),
+            salad_dropout=checkpoint.get("salad_dropout", args.salad_dropout),
         ).to(device)
+
         tuned.load_state_dict(checkpoint["model_state_dict"])
+
         models_to_evaluate.append(
             (
                 f"GSV-XS {backbone_name} + {tuned_aggregation} "
@@ -92,14 +121,19 @@ def main(argv=None):
         )
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
+
     all_results = {}
+
     for model_name, model in models_to_evaluate:
         print(f"\nEvaluating {model_name}")
+
         all_results[model_name] = evaluate_benchmarks(
             model, args.data_root, device, args
         )
+
     result_path = args.output_dir / "results.json"
     _write_results(result_path, all_results)
+
     print(f"Saved metrics to {result_path}")
 
 

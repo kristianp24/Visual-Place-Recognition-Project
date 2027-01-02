@@ -18,10 +18,13 @@ from utils import contrastive_loss, save_checkpoint
 def _restore_rng_state(checkpoint):
     if "python_rng_state" in checkpoint:
         random.setstate(checkpoint["python_rng_state"])
+
     if "numpy_rng_state" in checkpoint:
         np.random.set_state(checkpoint["numpy_rng_state"])
+
     if "torch_rng_state" in checkpoint:
         torch.set_rng_state(checkpoint["torch_rng_state"].cpu())
+
     if torch.cuda.is_available() and "cuda_rng_state" in checkpoint:
         torch.cuda.set_rng_state_all(
             [state.cpu() for state in checkpoint["cuda_rng_state"]]
@@ -37,19 +40,25 @@ def _write_history(path, data):
 def train(args, device):
     places = group_gsv_images(args.train_dir, args.min_images_per_place)
     all_ids = sorted(places)
+
     if len(all_ids) < 2:
         raise ValueError("GSV-XS must contain at least two eligible places.")
+
     rng = np.random.default_rng(args.seed)
     shuffled_ids = rng.permutation(all_ids)
     val_count = max(1, round(len(all_ids) * args.val_fraction))
+
     if val_count >= len(all_ids):
         raise ValueError("The validation split leaves no training places.")
+
     validation_ids = sorted(shuffled_ids[:val_count].tolist())
     training_ids = sorted(shuffled_ids[val_count:].tolist())
+
     split_payload = json.dumps(
         {"train": training_ids, "validation": validation_ids},
         separators=(",", ":"),
     )
+
     args.training_split_hash = hashlib.sha256(split_payload.encode()).hexdigest()
 
     too_small_train = [
@@ -57,15 +66,18 @@ def train(args, device):
         for place_id in training_ids
         if len(places[place_id]) < args.images_per_place
     ]
+
     too_small_validation = [
         place_id for place_id in validation_ids if len(places[place_id]) < 2
     ]
+
     if too_small_train or too_small_validation:
         raise ValueError(
             "Not enough images per place for the requested training/validation "
             "sampling; lower the minimum-image threshold or adjust "
             "--images-per-place."
         )
+
     if len(training_ids) < args.batch_size:
         raise ValueError(
             f"Only {len(training_ids)} training places are available, fewer than "
@@ -76,11 +88,13 @@ def train(args, device):
         f"GSV-XS split: {len(training_ids)} train places, "
         f"{len(validation_ids)} validation places; split seed={args.seed}"
     )
+
     training_dataset = PlaceDataset(
         {place_id: places[place_id] for place_id in training_ids},
         make_transform(training=True),
         args.images_per_place,
     )
+
     training_loader = DataLoader(
         training_dataset,
         batch_size=args.batch_size,
@@ -97,32 +111,54 @@ def train(args, device):
         backbone_training=args.backbone_training,
         backbone_name=args.backbone,
         num_clusters=args.num_clusters,
+        cluster_dim=args.cluster_dim,
+        token_dim=args.token_dim,
+        salad_dropout=args.salad_dropout,
     ).to(device)
+
     optimizer = torch.optim.SGD(
         (parameter for parameter in model.parameters() if parameter.requires_grad),
         lr=args.learning_rate or 1e-4,
         momentum=0.9,
         weight_decay=args.weight_decay,
     )
+
     scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda")
+
     start_epoch, best_recall = 1, -1.0
     checkpoint = None
+
     if args.resume:
         checkpoint = torch.load(args.resume, map_location=device, weights_only=False)
+
         if checkpoint.get("backbone_training") != args.backbone_training:
             raise ValueError("Resume checkpoint backbone mode does not match --backbone-training.")
+
         if checkpoint.get("backbone", "resnet50") != args.backbone:
             raise ValueError("Resume checkpoint architecture does not match --backbone.")
+
         if checkpoint.get("aggregation", "avg") != args.aggregation:
             raise ValueError("Resume checkpoint aggregation does not match --aggregation.")
+
         if (
-            args.aggregation == "netvlad"
+            args.aggregation in {"netvlad", "salad"}
             and checkpoint.get("num_clusters", 64) != args.num_clusters
         ):
             raise ValueError("Resume checkpoint cluster count does not match --num-clusters.")
+
+        if args.aggregation == "salad":
+            for key in ("cluster_dim", "token_dim", "salad_dropout"):
+                if checkpoint.get(key) != getattr(args, key):
+                    raise ValueError(
+                        f"Resume checkpoint SALAD setting does not match "
+                        f"--{key.replace('_', '-')}."
+                    )
+
         if checkpoint.get("similarity_margin") != args.similarity_margin:
             raise ValueError("Resume checkpoint similarity margin does not match --similarity-margin.")
+
         saved_config = checkpoint.get("training_config")
+
         if saved_config is not None:
             current_config = {
                 "batch_size": args.batch_size,
@@ -134,79 +170,113 @@ def train(args, device):
                 "weight_decay": args.weight_decay,
                 "seed": args.seed,
             }
+
             mismatched = [
                 key
                 for key, value in saved_config.items()
                 if key != "learning_rate" and current_config.get(key) != value
             ]
+
             if mismatched:
                 raise ValueError(
                     "Resume checkpoint training settings do not match: "
                     + ", ".join(mismatched)
                 )
+
         saved_split_hash = checkpoint.get("training_split_hash")
+
         if saved_split_hash and saved_split_hash != args.training_split_hash:
             raise ValueError(
                 "Resume checkpoint was created with a different GSV-XS place split."
             )
+
         model.load_state_dict(checkpoint["model_state_dict"])
         optimizer.load_state_dict(checkpoint["optimizer_state_dict"])
+
         if "scaler_state_dict" in checkpoint:
             scaler.load_state_dict(checkpoint["scaler_state_dict"])
+
         start_epoch = checkpoint["epoch"] + 1
         best_recall = checkpoint["best_validation_recall_at_1"]
+
         _restore_rng_state(checkpoint)
+
         if args.learning_rate is not None:
-            # prioritize the args specified lr over the checkpoint
             for group in optimizer.param_groups:
                 group["lr"] = args.learning_rate
+
         args.learning_rate = optimizer.param_groups[0]["lr"]
+
         print(f"Learning rate: {args.learning_rate}")
         print(f"Resuming at epoch {start_epoch} from {args.resume}")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
+
     history_path = args.output_dir / "training_history.json"
+
     previous_history = (
         json.loads(history_path.read_text())
         if args.resume and history_path.is_file()
         else {}
     )
+
     history = previous_history.get("history", [])
     best_epoch = previous_history.get("best_epoch", start_epoch - 1)
+
     for epoch in range(start_epoch, args.epochs + 1):
         model.train()
-        # for module in model.modules():
-        #     if isinstance(module, torch.nn.modules.batchnorm._BatchNorm):
-        #         module.eval()
+
         loss_total, steps = 0.0, 0
+
         for images, labels in training_loader:
             images = images.flatten(0, 1).to(device, non_blocking=True)
             labels = labels.flatten().to(device, non_blocking=True)
+
             optimizer.zero_grad(set_to_none=True)
+
             with torch.autocast(
                 device_type=device.type,
                 dtype=torch.float16,
                 enabled=device.type == "cuda",
             ):
                 descriptors = model(images)
-            loss = contrastive_loss(descriptors, labels, args.similarity_margin)
+
+            loss = contrastive_loss(
+                descriptors,
+                labels,
+                args.similarity_margin
+            )
+
             scaler.scale(loss).backward()
             scaler.step(optimizer)
             scaler.update()
+
             loss_total += loss.item()
             steps += 1
+
             if steps >= args.steps_per_epoch:
                 break
 
         if steps == 0:
             raise RuntimeError("The training data loader produced no batches.")
-        val_recalls = validation_recall(model, places, validation_ids, device, args)
+
+        val_recalls = validation_recall(
+            model,
+            places,
+            validation_ids,
+            device,
+            args
+        )
+
         current_recall = val_recalls[0]
         improved = current_recall >= best_recall
+
         if improved:
             best_recall = current_recall
             best_epoch = epoch
+
         mean_loss = loss_total / steps
+
         history.append(
             {
                 "epoch": epoch,
@@ -218,11 +288,11 @@ def train(args, device):
                 "validation_R@20": val_recalls[3],
             }
         )
+
         print(
             f"Epoch {epoch}/{args.epochs}: loss={mean_loss:.4f}, "
             f"validation R@1/R@5/R@10/R@20={val_recalls}"
         )
-        #print("  last batch:", contrastive_loss.last)
 
         save_checkpoint(
             args.output_dir / "last.pt",
@@ -233,6 +303,7 @@ def train(args, device):
             best_recall,
             args,
         )
+
         if improved:
             save_checkpoint(
                 args.output_dir / "best.pt",
@@ -243,6 +314,7 @@ def train(args, device):
                 best_recall,
                 args,
             )
+
         _write_history(
             history_path,
             {
@@ -250,6 +322,9 @@ def train(args, device):
                 "backbone": args.backbone,
                 "aggregation": args.aggregation,
                 "num_clusters": args.num_clusters,
+                "cluster_dim": args.cluster_dim,
+                "token_dim": args.token_dim,
+                "salad_dropout": args.salad_dropout,
                 "similarity_margin": args.similarity_margin,
                 "training_args": {
                     "epochs": args.epochs,

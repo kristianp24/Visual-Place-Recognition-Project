@@ -6,6 +6,7 @@ from torchvision import models
 
 from models.gem import GeM
 from models.netvlad import NetVLAD
+from models.salad import SALAD 
 
 
 class ResNetDescriptor(torch.nn.Module):
@@ -17,11 +18,15 @@ class ResNetDescriptor(torch.nn.Module):
         backbone_name="resnet50",
         num_clusters=64,
         crop_layer="layer3",
+        # SALAD parameters
+        cluster_dim=128,     
+        token_dim=256,      
+        salad_dropout=0.3, 
     ):
         super().__init__()
         if backbone_training not in {"frozen", "full", "layer3"}:
             raise ValueError(f"Unsupported backbone training mode: {backbone_training}")
-        if aggregation not in {"gem", "avg","netvlad"}:
+        if aggregation not in {"gem", "avg","netvlad", "salad"}:
             raise ValueError(f"Unsupported aggregation: {aggregation}")
         if crop_layer not in {"layer3", "layer4"}:
             raise ValueError(f"Unsupported crop layer: {crop_layer}")
@@ -39,6 +44,15 @@ class ResNetDescriptor(torch.nn.Module):
                 self.output_dim = num_clusters * self.output_dim
             if aggregation == "gem":
                 self.gem = GeM()
+            if aggregation == "salad":
+                self.salad = SALAD(
+                    num_channels=self.output_dim,
+                    num_clusters=num_clusters,
+                    cluster_dim=cluster_dim,
+                    token_dim=token_dim,
+                    dropout=salad_dropout
+                )
+                self.output_dim = self.salad.output_dim
 
         else:
             raise ValueError(f"Unsupported backbone: {backbone_name}")
@@ -87,6 +101,8 @@ class ResNetDescriptor(torch.nn.Module):
             return self.netvlad(features)
         elif self.aggregation == "gem":
             return self.gem_pool(features)
+        elif self.aggregation == "salad":
+            return self.salad(features)
         raise ValueError(f"Unsupported aggregation: {self.aggregation}")
 
     def gem_pool(self, features):

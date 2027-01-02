@@ -13,7 +13,7 @@ def parse_args(argv=None):
     parser.add_argument("--backbone", choices=("resnet18", "resnet50"), default="resnet18")
     parser.add_argument(
         "--aggregation",
-        choices=("avg", "gem", "netvlad"),
+        choices=("avg", "gem", "netvlad", "salad"),
         default="avg",
         help="feature aggregation layer",
     )
@@ -21,7 +21,25 @@ def parse_args(argv=None):
         "--num-clusters",
         type=int,
         default=64,
-        help="number of NetVLAD clusters",
+        help="number of NetVLAD or SALAD clusters",
+    )
+    parser.add_argument(
+        "--cluster-dim",
+        type=int,
+        default=128,
+        help="dimension of each SALAD cluster representation",
+    )
+    parser.add_argument(
+        "--token-dim",
+        type=int,
+        default=256,
+        help="dimension of the SALAD global scene representation",
+    )
+    parser.add_argument(
+        "--salad-dropout",
+        type=float,
+        default=0.3,
+        help="dropout rate in the SALAD aggregation module",
     )
     parser.add_argument("--data-root", type=Path, default=Path("data"))
     parser.add_argument("--train-dir", type=Path, default=Path("data/gsv_xs/train"))
